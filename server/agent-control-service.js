@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./runtime-config.js";
 import { MASTER_AGENT, SPECIALIST_AGENTS } from "./agent-catalog.js";
 
-const publicUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const publicUrl = SUPABASE_URL;
+const publicKey = SUPABASE_PUBLISHABLE_KEY;
 
 const clientFor = (accessToken) => {
   if (!publicUrl || !publicKey || !accessToken) throw new Error("Supabase agent control is not configured on the server.");

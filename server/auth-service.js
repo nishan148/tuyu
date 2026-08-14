@@ -1,7 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./runtime-config.js";
 
-const publicUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-const publicKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const publicUrl = SUPABASE_URL;
+const publicKey = SUPABASE_PUBLISHABLE_KEY;
 const supabase = publicUrl && publicKey
   ? createClient(publicUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;

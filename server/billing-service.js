@@ -1,8 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import DodoPayments from "dodopayments";
 import { BILLING_PLANS, PAID_PLANS, planFromProduct, publicPlan } from "./billing-plans.js";
+import { SUPABASE_URL } from "./runtime-config.js";
 
-const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const url = SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const admin = url && serviceRoleKey ? createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 let dodoClient;
@@ -17,10 +18,9 @@ const dodo = () => {
 };
 
 const requireProductionBillingConfig = () => {
-  const missing = ["DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_ENVIRONMENT", "APP_URL"].filter((name) => !process.env[name]?.trim());
+  const missing = ["DODO_PAYMENTS_API_KEY"].filter((name) => !process.env[name]?.trim());
   if (missing.length) throw Object.assign(new Error(`Billing deployment is missing: ${missing.join(", ")}.`), { statusCode: 503 });
-  if (!["test_mode", "live_mode"].includes(process.env.DODO_PAYMENTS_ENVIRONMENT)) throw Object.assign(new Error("DODO_PAYMENTS_ENVIRONMENT must be test_mode or live_mode."), { statusCode: 503 });
-  if (!/^https:\/\//i.test(process.env.APP_URL)) throw Object.assign(new Error("APP_URL must be an HTTPS origin in production."), { statusCode: 503 });
+  if (process.env.DODO_PAYMENTS_ENVIRONMENT && !["test_mode", "live_mode"].includes(process.env.DODO_PAYMENTS_ENVIRONMENT)) throw Object.assign(new Error("DODO_PAYMENTS_ENVIRONMENT must be test_mode or live_mode."), { statusCode: 503 });
 };
 
 const requireAdmin = () => {

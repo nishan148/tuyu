@@ -6,7 +6,6 @@ Billing is workspace-based and uses the products configured in `server/billing-p
 DODO_PAYMENTS_API_KEY=...
 DODO_PAYMENTS_WEBHOOK_KEY=whsec_...
 DODO_PAYMENTS_ENVIRONMENT=live_mode
-APP_URL=https://mythmind.co
 SUPABASE_SERVICE_ROLE_KEY=...
 ```
 
@@ -24,7 +23,7 @@ Use `test_mode` with sandbox keys/products. Change to `live_mode` only after rep
 
 1. Import the repository into Vercel with Framework Preset **Vite**. `vercel.json` already sets the build command, `dist` output, serverless API duration, SPA rewrites, immutable asset caching, and no-store API caching.
 2. Add every variable from `.env.example` to **Project Settings → Environment Variables** for Production (and Preview where needed). Secret variables must never use a `VITE_` prefix.
-3. Run `npm run check:production` locally with a complete `.env.local` before deploying. This checks variable presence, HTTPS origins, Dodo mode, and product ID shape without printing secrets.
+3. Run `npm run check:production` locally with a complete `.env.local` before deploying. This checks variable presence, Dodo mode, and product ID shape without printing secrets.
 4. In Dodo, set the production webhook to `https://mythmind.co/api/billing/webhook`. Ensure the API key, webhook signing key, environment mode, and product IDs all belong to the same Dodo environment.
 5. In Supabase Auth URL Configuration, set the Site URL to `https://mythmind.co` and allow the production/preview callback URLs you use.
 6. Deploy, then test sign-up, Free credit provisioning, each hosted checkout, webhook activation, billing portal, cancellation, and renewal using a real production account.
@@ -35,6 +34,10 @@ The publishable key is not needed for the current hosted-checkout integration. C
 
 # MythMind
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu&env=SUPABASE_SERVICE_ROLE_KEY,DODO_PAYMENTS_API_KEY,DODO_PAYMENTS_WEBHOOK_KEY,DEEPSEEK_API_KEY&envDescription=Four%20server-only%20secrets%20required%20for%20MythMind.%20Never%20prefix%20them%20with%20VITE_.&envLink=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu%2Fblob%2Fmain%2F.env.example)
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for secure one-click Vercel setup, required secrets, OAuth callbacks, and production verification.
+
 ## DeepSeek chat, web research, and integrations
 
 Dashboard chat runs through the authenticated `/api/agent/chat` server gateway. The gateway calls DeepSeek's `deepseek-chat` model, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Freshness-sensitive, date-specific, explicit web-search, and URL-based prompts trigger Firecrawl search or scrape requests with fresh retrieval enabled. Source text is treated as untrusted context, results include citations and retrieval times, and cross-check status requires at least two distinct base source domains.
@@ -44,12 +47,12 @@ The `/integrations` workspace route exposes the live Composio toolkit catalog, p
 ### Local development
 
 1. Copy `.env.example` to `.env.local`.
-2. Set the public Supabase values and server-only `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, and `FIRECRAWL_API_KEY` values.
+2. Set the server-only `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, and Supabase service-role key.
 3. Run `npm install`.
 4. Run `npm run dev` to start the protected agent/integration APIs and Vite together on `http://127.0.0.1:4173`.
 5. Sign in, open **More → Integrations**, connect an app, and use it from chat.
 
-For Vercel or Netlify, configure `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` in the provider's encrypted environment settings. Never use a `VITE_` prefix for provider secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
+For Vercel or Netlify, configure `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, and `SUPABASE_SERVICE_ROLE_KEY` in the provider's encrypted environment settings. Never use a `VITE_` prefix for secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
 
 Production-oriented, route-split frontend for the MythMind global agentic AI product.
 
@@ -77,7 +80,7 @@ Open `http://127.0.0.1:4173` or `/dashboard`.
 
 ## Security model
 
-- Only the Supabase **publishable** key is allowed in `VITE_*` browser variables.
+- The fixed Supabase URL and **publishable** key are public client identifiers; authorization is enforced with Auth and RLS. No browser environment setup is required.
 - Never expose a Supabase service-role key, LLM provider key, or other privileged secret in this repository or a support conversation.
 - Production LLM calls must go through an authenticated server/Edge Function that validates the JWT, rate limits requests, enforces workspace authorization, and records auditable usage.
 - Supabase tables must use Row Level Security with tenant/user ownership policies. Browser authentication alone is not authorization.
