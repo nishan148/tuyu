@@ -13,7 +13,7 @@ export default [
     }
   },
   {
-    files: ["server/**/*.js", "api/**/*.js", "netlify/functions/**/*.js", "scripts/**/*.js"],
+    files: ["server/**/*.js", "api/**/*.js", "netlify/functions/**/*.js", "scripts/**/*.js", "vite.config.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
     rules: { "no-console": "off", "no-unused-vars": ["error", { argsIgnorePattern: "^_" }] }
   }
