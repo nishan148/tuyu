@@ -1,0 +1,37 @@
+.danger-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(20 20 18 / 55%);
+  backdrop-filter: blur(4px);
+}
+
+.danger-dialog[hidden] { display: none; }
+
+.danger-dialog__card {
+  width: min(440px, 100%);
+  padding: 26px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
+}
+
+.danger-dialog__card > span {
+  color: #a2483e;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.danger-dialog__card h2 { margin: 8px 0 10px; font-size: 21px; }
+.danger-dialog__card p { margin: 0 0 20px; color: #686863; line-height: 1.55; }
+.danger-dialog__card label { font-size: 12px; }
+.danger-dialog__card output { display: block; min-height: 18px; margin-top: 10px; color: #a2483e; font-size: 12px; }
+.danger-dialog__card > div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.danger-dialog__card button { height: 36px; padding: 0 13px; border: 1px solid #d5d5d0; border-radius: 7px; background: #fff; cursor: pointer; }
+.danger-dialog__card [data-confirm-delete] { border-color: #a2483e; background: #a2483e; color: #fff; }
+.danger-dialog__card [data-confirm-delete]:disabled { cursor: not-allowed; opacity: .45; }

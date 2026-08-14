@@ -1,0 +1,102 @@
+### Dodo Payments billing
+
+Billing is workspace-based and uses the products configured in `server/billing-plans.js`. Set these **server-only** variables in Vercel/Netlify (and `.env.local` for local API testing):
+
+```env
+DODO_PAYMENTS_API_KEY=...
+DODO_PAYMENTS_WEBHOOK_KEY=whsec_...
+DODO_PAYMENTS_ENVIRONMENT=live_mode
+APP_URL=https://mythmind.co
+SUPABASE_SERVICE_ROLE_KEY=...
+```
+
+Configure the Dodo webhook URL as:
+
+```text
+https://mythmind.co/api/billing/webhook
+```
+
+Subscribe it to subscription lifecycle events (active, renewed, updated/plan changed, paused, cancelled, expired, and failed). The handler verifies the Standard Webhooks signature against the untouched request body, records event IDs for idempotency, updates the workspace subscription, and resets the appropriate daily/monthly credit allowance.
+
+Use `test_mode` with sandbox keys/products. Change to `live_mode` only after replacing them with live Dodo keys and live product IDs.
+
+### Vercel production deployment
+
+1. Import the repository into Vercel with Framework Preset **Vite**. `vercel.json` already sets the build command, `dist` output, serverless API duration, SPA rewrites, immutable asset caching, and no-store API caching.
+2. Add every variable from `.env.example` to **Project Settings → Environment Variables** for Production (and Preview where needed). Secret variables must never use a `VITE_` prefix.
+3. Run `npm run check:production` locally with a complete `.env.local` before deploying. This checks variable presence, HTTPS origins, Dodo mode, and product ID shape without printing secrets.
+4. In Dodo, set the production webhook to `https://mythmind.co/api/billing/webhook`. Ensure the API key, webhook signing key, environment mode, and product IDs all belong to the same Dodo environment.
+5. In Supabase Auth URL Configuration, set the Site URL to `https://mythmind.co` and allow the production/preview callback URLs you use.
+6. Deploy, then test sign-up, Free credit provisioning, each hosted checkout, webhook activation, billing portal, cancellation, and renewal using a real production account.
+
+The publishable key is not needed for the current hosted-checkout integration. Checkout and the customer portal are created by the authenticated server endpoint so the secret API key never reaches the browser.
+
+> Security: rotate any API key or webhook secret that has been pasted into chat or another shared channel before production deployment.
+
+# MythMind
+
+## DeepSeek chat, web research, and integrations
+
+Dashboard chat runs through the authenticated `/api/agent/chat` server gateway. The gateway calls DeepSeek's `deepseek-chat` model, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Freshness-sensitive, date-specific, explicit web-search, and URL-based prompts trigger Firecrawl search or scrape requests with fresh retrieval enabled. Source text is treated as untrusted context, results include citations and retrieval times, and cross-check status requires at least two distinct base source domains.
+
+The `/integrations` workspace route exposes the live Composio toolkit catalog, per-user OAuth connections, connection status, read-only connection tests, and disconnect controls. Provider keys are never bundled into browser assets.
+
+### Local development
+
+1. Copy `.env.example` to `.env.local`.
+2. Set the public Supabase values and server-only `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, and `FIRECRAWL_API_KEY` values.
+3. Run `npm install`.
+4. Run `npm run dev` to start the protected agent/integration APIs and Vite together on `http://127.0.0.1:4173`.
+5. Sign in, open **More → Integrations**, connect an app, and use it from chat.
+
+For Vercel or Netlify, configure `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` in the provider's encrypted environment settings. Never use a `VITE_` prefix for provider secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
+
+Production-oriented, route-split frontend for the MythMind global agentic AI product.
+
+## Architecture
+
+- `src/pages/landing` — public narrative experience and particle system
+- `src/pages/dashboard` — agentic workspace, route state, composer, and agent field
+- `src/components/auth` — reusable authentication interface
+- `src/services` — application-facing service boundary
+- `src/lib` — third-party client initialization
+- `src/config` — validated public runtime configuration
+- `src/styles` — global tokens and accessibility defaults
+
+Routes are lazy-loaded so dashboard code is not shipped in the landing bundle until needed.
+
+## Local development
+
+```bash
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:4173` or `/dashboard`.
+
+## Security model
+
+- Only the Supabase **publishable** key is allowed in `VITE_*` browser variables.
+- Never expose a Supabase service-role key, LLM provider key, or other privileged secret in this repository or a support conversation.
+- Production LLM calls must go through an authenticated server/Edge Function that validates the JWT, rate limits requests, enforces workspace authorization, and records auditable usage.
+- Supabase tables must use Row Level Security with tenant/user ownership policies. Browser authentication alone is not authorization.
+- Netlify and Vercel configurations provide SPA rewrites, clickjacking protection, MIME protection, permissions restrictions, and a strict CSP.
+- OAuth callback URLs must be allowlisted in Supabase for every deployment environment.
+- The built-in rate limiter is process-local. Multi-instance production deployments should replace it with a shared Redis, database, or gateway-backed limiter.
+
+## Production checklist
+
+1. Configure `.env.local` or deployment secrets from `.env.example`.
+2. Enable and test Supabase RLS for every application table.
+3. Configure custom SMTP, CAPTCHA, MFA, password policy, and OAuth consent for production.
+4. Verify the protected model gateway, shared production rate limiting, and provider spending limits.
+5. Add observability, Sentry-equivalent error reporting, rate limiting, retention policy, and audit events.
+6. Run `npm run check` in CI before deployment.
+
+## Build
+
+```bash
+npm run check
+npm run preview
+```

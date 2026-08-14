@@ -1,0 +1,5 @@
+-- Applied to the MythMind project. Keep this migration in source control for reproducibility.
+-- Creates workspace_preferences, conversations, messages, message_attachments,
+-- private `mythmind-files` Storage bucket, ownership indexes, updated_at triggers,
+-- and authenticated-user RLS policies for every table and Storage operation.
+-- See the deployed migration `create_agentic_workspace` in Supabase migration history.

@@ -1,0 +1,48 @@
+import { supabase } from "../lib/supabase.js";
+import { teamService } from "./team-service.js";
+
+const BUCKET = "mythmind-files";
+const LOCAL_KEY = "mythmind.workspace.v1";
+const localState = () => JSON.parse(localStorage.getItem(LOCAL_KEY) || '{"threads":[],"model":"Wynsa 0.1","hasSelectedModel":false}');
+const saveLocal = (state) => localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
+const browserSession = async () => (await supabase.auth.getSession()).data.session;
+
+const fallback = {
+  async listThreads() { return localState().threads.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)); },
+  async listThreadArchive() { return localState().threads.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)).map((thread) => ({ ...thread, messageCount: thread.messages?.length || 0, preview: thread.messages?.at(-1)?.content?.replace(/\s+/g, " ").slice(0, 180) || "" })); },
+  async createThread(title = "Untitled thread", model = "Wynsa 0.1") { const state = localState(); const thread = { id: crypto.randomUUID(), title, model, messages: [], attachments: [], created_at: new Date().toISOString(), updated_at: new Date().toISOString() }; state.threads.unshift(thread); saveLocal(state); return thread; },
+  async getThread(id) { return localState().threads.find((thread) => thread.id === id) || null; },
+  async renameThread(id, title) { const state = localState(); const thread = state.threads.find((item) => item.id === id); if (thread) { thread.title = title; thread.updated_at = new Date().toISOString(); saveLocal(state); } return thread; },
+  async updateThreadModel(id, model) { const state = localState(); const thread = state.threads.find((item) => item.id === id); if (thread) { thread.model = model; thread.updated_at = new Date().toISOString(); saveLocal(state); } return thread; },
+  async deleteThread(id) { const state = localState(); state.threads = state.threads.filter((thread) => thread.id !== id); saveLocal(state); },
+  async addMessage(threadId, role, content, attachments = [], metadata = {}) { const state = localState(); const thread = state.threads.find((item) => item.id === threadId); const records = await Promise.all(attachments.map(async (file) => ({ file_name: file.name, mime_type: file.type || "application/octet-stream", size_bytes: file.size, preview_url: (file.type.startsWith("image/") || file.type.startsWith("video/")) && file.size <= 3500000 ? await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(file); }) : "" }))); const message = { id: crypto.randomUUID(), role, content, metadata, message_attachments: records, created_at: new Date().toISOString() }; if (thread) { thread.messages.push(message); thread.updated_at = message.created_at; saveLocal(state); } return message; },
+  async getPreferences() { const state = localState(); return { selected_model: state.model, has_selected_model: state.hasSelectedModel }; },
+  async savePreferences(model, hasSelectedModel = true) { const state = localState(); state.model = model; state.hasSelectedModel = hasSelectedModel; saveLocal(state); return { selected_model: model, has_selected_model: hasSelectedModel }; }
+};
+
+const remote = {
+  async listThreads() { const workspaceId = teamService.activeWorkspaceId(); let query = supabase.from("conversations").select("id,title,model,created_at,updated_at").order("updated_at", { ascending: false }); query = workspaceId ? query.eq("workspace_id", workspaceId) : query.is("workspace_id", null); const { data, error } = await query; if (error) throw error; return data; },
+  async listThreadArchive() { const workspaceId = teamService.activeWorkspaceId(); let query = supabase.from("conversations").select("id,title,model,created_at,updated_at,messages(content,created_at)").order("updated_at", { ascending: false }); query = workspaceId ? query.eq("workspace_id", workspaceId) : query.is("workspace_id", null); const { data, error } = await query; if (error) throw error; return data.map((thread) => { const messages = (thread.messages || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)); return { id: thread.id, title: thread.title, model: thread.model, created_at: thread.created_at, updated_at: thread.updated_at, messageCount: messages.length, preview: messages.at(-1)?.content?.replace(/\s+/g, " ").slice(0, 180) || "" }; }); },
+  async createThread(title = "Untitled thread", model = "Wynsa 0.1") { const session = await browserSession(); if (!session) return fallback.createThread(title, model); const { data, error } = await supabase.from("conversations").insert({ user_id: session.user.id, workspace_id: teamService.activeWorkspaceId(), title, model }).select().single(); if (error) throw error; return { ...data, messages: [], attachments: [] }; },
+  async getThread(id) { const { data, error } = await supabase.from("conversations").select("id,title,model,created_at,updated_at,messages(id,role,content,metadata,created_at,message_attachments(id,file_name,mime_type,size_bytes,storage_path))").eq("id", id).single(); if (error) throw error; return { ...data, messages: (data.messages || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)) }; },
+  async renameThread(id, title) { const { data, error } = await supabase.from("conversations").update({ title }).eq("id", id).select().single(); if (error) throw error; return data; },
+  async updateThreadModel(id, model) { const { data, error } = await supabase.from("conversations").update({ model }).eq("id", id).select().single(); if (error) throw error; return data; },
+  async deleteThread(id) { const { data, error: readError } = await supabase.from("messages").select("message_attachments(storage_path)").eq("conversation_id", id); if (readError) throw readError; const paths = (data || []).flatMap((message) => (message.message_attachments || []).map((file) => file.storage_path)); if (paths.length) { const { error } = await supabase.storage.from(BUCKET).remove(paths); if (error) throw error; } const { error } = await supabase.from("conversations").delete().eq("id", id); if (error) throw error; },
+  async addMessage(threadId, role, content, attachments = [], metadata = {}) { const { data: message, error } = await supabase.from("messages").insert({ conversation_id: threadId, role, content, metadata }).select().single(); if (error) throw error; const stored = []; for (const file of attachments) { const path = `${(await browserSession()).user.id}/${threadId}/${message.id}/${crypto.randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`; const upload = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false }); if (upload.error) throw upload.error; const record = { message_id: message.id, storage_path: path, file_name: file.name, mime_type: file.type || "application/octet-stream", size_bytes: file.size }; const attachmentMetadata = await supabase.from("message_attachments").insert(record).select().single(); if (attachmentMetadata.error) throw attachmentMetadata.error; stored.push(attachmentMetadata.data); } return { ...message, message_attachments: stored }; },
+  async getPreferences() { const session = await browserSession(); if (!session) return fallback.getPreferences(); const { data, error } = await supabase.from("workspace_preferences").select("selected_model,has_selected_model").eq("user_id", session.user.id).maybeSingle(); if (error) throw error; return data || { selected_model: "Wynsa 0.1", has_selected_model: false }; },
+  async savePreferences(model, hasSelectedModel = true) { const session = await browserSession(); if (!session) return fallback.savePreferences(model, hasSelectedModel); const { data, error } = await supabase.from("workspace_preferences").upsert({ user_id: session.user.id, selected_model: model, has_selected_model: hasSelectedModel }).select().single(); if (error) throw error; return data; }
+};
+
+export const workspaceService = Object.freeze({
+  async listThreads() { return (await browserSession()) ? remote.listThreads() : fallback.listThreads(); },
+  async listThreadArchive() { return (await browserSession()) ? remote.listThreadArchive() : fallback.listThreadArchive(); },
+  async createThread(...args) { return (await browserSession()) ? remote.createThread(...args) : fallback.createThread(...args); },
+  async getThread(id) { return (await browserSession()) ? remote.getThread(id) : fallback.getThread(id); },
+  async renameThread(...args) { return (await browserSession()) ? remote.renameThread(...args) : fallback.renameThread(...args); },
+  async updateThreadModel(...args) { return (await browserSession()) ? remote.updateThreadModel(...args) : fallback.updateThreadModel(...args); },
+  async deleteThread(...args) { return (await browserSession()) ? remote.deleteThread(...args) : fallback.deleteThread(...args); },
+  async addMessage(...args) { return (await browserSession()) ? remote.addMessage(...args) : fallback.addMessage(...args); },
+  async getPreferences() { return (await browserSession()) ? remote.getPreferences() : fallback.getPreferences(); },
+  async savePreferences(...args) { return (await browserSession()) ? remote.savePreferences(...args) : fallback.savePreferences(...args); },
+  async createSignedUrl(path) { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600); if (error) throw error; return data.signedUrl; }
+});

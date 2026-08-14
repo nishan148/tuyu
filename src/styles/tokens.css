@@ -1,0 +1,17 @@
+:root {
+  --paper: #f2eee5;
+  --paper-raised: #faf7f0;
+  --ink: 39 40 38;
+  --rust: #b66a52;
+  --sage: #738d84;
+  --line: rgb(var(--ink) / .1);
+  --muted: rgb(var(--ink) / .48);
+  --shadow-sm: 0 12px 30px rgb(var(--ink) / .07);
+  --shadow-lg: 0 28px 80px rgb(var(--ink) / .12);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-ui: "Sen", system-ui, sans-serif;
+  color-scheme: light;
+}

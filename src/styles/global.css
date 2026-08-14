@@ -1,0 +1,29 @@
+@import "./tokens.css";
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { min-width: 320px; scroll-behavior: smooth; }
+body { min-height: 100vh; overflow-x: hidden; background: var(--paper); color: rgb(var(--ink)); font-family: var(--font-display); }
+body::after { content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none; opacity: .026; background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+button, input, textarea { font: inherit; }
+button { color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid rgb(var(--ink) / .55); outline-offset: 3px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.route-loader { position: fixed; inset: 0; z-index: 500; display: grid; place-items: center; background: var(--paper); transition: opacity .3s, visibility .3s; }
+.route-loader.hidden { opacity: 0; visibility: hidden; }
+.route-loader__mark { font-family: var(--font-ui); font-size: 1rem; font-weight: 800; letter-spacing: -.06em; animation: breathe 1.3s ease-in-out infinite alternate; }
+.access-denied { min-height: 100vh; padding: 28px clamp(24px, 5vw, 72px); background: #f7f7f5; color: #181816; }
+.access-denied__brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; font: 700 15px/1 var(--font-ui); }
+.access-denied__brand span { display: grid; width: 27px; height: 27px; place-items: center; border-radius: 6px; background: #181816; color: #fff; }
+.access-denied section { width: min(620px, 100%); margin: clamp(90px, 18vh, 180px) auto 0; }
+.access-denied section > i { display: grid; width: 48px; height: 48px; margin-bottom: 28px; place-items: center; border: 1px solid #d7d7d2; border-radius: 8px; background: #fff; }
+.access-denied svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.access-denied small { color: #6c6c66; font: 700 11px/1 var(--font-ui); text-transform: uppercase; }
+.access-denied h1 { max-width: 580px; margin-top: 13px; font: 650 clamp(32px, 5vw, 54px)/1.04 var(--font-display); letter-spacing: 0; }
+.access-denied p { max-width: 540px; margin-top: 20px; color: #666660; font: 400 16px/1.65 var(--font-ui); }
+.access-denied p b { color: #181816; }
+.access-denied section div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 30px; }
+.access-denied section div a { padding: 11px 15px; border: 1px solid #d1d1cb; border-radius: 6px; background: #fff; font: 650 13px/1 var(--font-ui); text-decoration: none; }
+.access-denied section div a:first-child { border-color: #181816; background: #181816; color: #fff; }
+@keyframes breathe { to { opacity: .35; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
