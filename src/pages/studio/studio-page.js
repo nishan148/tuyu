@@ -512,6 +512,16 @@ export async function createPage() {
     }
     return projectThread;
   };
+  const currentProjectContext = () => {
+    if (!activeArtifact?.sourceFiles?.length) return null;
+    let remaining = 100_000;
+    const sourceFiles = activeArtifact.sourceFiles.slice(0, 12).map((file) => {
+      const content = String(file.content || "").slice(0, Math.max(0, remaining));
+      remaining -= content.length;
+      return { path: String(file.path || "").slice(0, 120), content };
+    }).filter((file) => file.path && file.content);
+    return sourceFiles.length ? { title: activeArtifact.title, summary: activeArtifact.summary, sourceFiles } : null;
+  };
   const generate = async (prompt) => {
     if (running) return;
     running = true; submit.disabled = true; input.disabled = true; element.classList.add("is-building");
@@ -528,14 +538,15 @@ export async function createPage() {
       await workspaceService.addMessage(activeThread.id, "user", prompt, files);
       updateProjectUrl(activeThread.id);
       timeline.step(selectedBackend ? `Connecting ${selectedBackend.projectName} database` : "Planning full website structure");
-      const artifactRequest = { type: selectedType, projectKind: selectedProjectKind, style: selectedStyle, prompt };
+      const artifactRequest = { type: selectedType, projectKind: selectedProjectKind, style: selectedStyle, prompt, currentProject: currentProjectContext() };
       timeline.step("Designing pages and gathering project requirements");
       const result = await agentService.chat({ prompt, artifact: artifactRequest, studioBackend: selectedBackend, history: chatHistory });
       const artifact = result.artifacts?.[0];
       if (!artifact) throw new Error("The studio did not return a preview.");
       timeline.step("Packaging frontend and backend files");
       const deliveryTimeline = timeline.finish();
-      const metadata = { orchestrator: "wynsa", activeAgents: result.activeAgents || [], agentRuns: result.agentRuns || [], artifacts: artifactMetadata(result.artifacts), artifactRequest, deliveryTimeline };
+      const savedArtifactRequest = { type: artifactRequest.type, projectKind: artifactRequest.projectKind, style: artifactRequest.style, prompt: artifactRequest.prompt };
+      const metadata = { orchestrator: "wynsa", activeAgents: result.activeAgents || [], agentRuns: result.agentRuns || [], artifacts: artifactMetadata(result.artifacts), artifactRequest: savedArtifactRequest, deliveryTimeline };
       await workspaceService.addMessage(activeThread.id, "assistant", result.content, artifactFiles(result.artifacts), metadata);
       chatHistory.push({ role: "user", content: prompt }, { role: "assistant", content: result.content });
       addIteration(prompt, artifact, result.content, deliveryTimeline);

@@ -9,6 +9,7 @@ const STYLES = new Set(["professional", "minimal", "aesthetic", "bold", "editori
 const MAX_PROMPT = 8_000;
 const MAX_JSON = 220_000;
 const MAX_HTML = 160_000;
+const MAX_PROJECT_CONTEXT = 100_000;
 const MAX_SLIDES = 24;
 const MAX_PAGES = 30;
 
@@ -55,11 +56,17 @@ const projectKindDirection = (projectKind) => projectKind === "web-game"
       ? "Build a complete responsive website with coherent navigation, purposeful sections, and a clear primary action."
       : "";
 
-const artifactPrompt = ({ type, projectKind, prompt, style, backend }) => `You are MythMind Studio, an elite digital product designer, editorial designer, presentation designer, and full-stack engineer.
+const currentProjectPrompt = (currentProject) => {
+  if (!currentProject?.sourceFiles?.length) return "";
+  const files = currentProject.sourceFiles.map((file) => `FILE: ${file.path}\n${file.content}\nEND FILE`).join("\n\n");
+  return `\n\nCURRENT PROJECT SNAPSHOT:\nTitle: ${currentProject.title || "Untitled"}\nSummary: ${currentProject.summary || ""}\n${files}\n\nRevise this existing project according to the user's latest brief. Preserve working features and files unless the brief asks to change or remove them. Return a complete replacement project, not a patch or partial response.`;
+};
+
+const artifactPrompt = ({ type, projectKind, prompt, style, backend, currentProject }) => `You are MythMind Studio, an elite digital product designer, editorial designer, presentation designer, and full-stack engineer.
 Create the requested ${projectKind || type} artifact from the user's brief. ${projectKindDirection(projectKind)} Use a ${style} design direction with strong hierarchy, thoughtful spacing, restrained typography, excellent composition, and production-ready content. Never add vague filler, lorem ipsum, unsupported claims, or fake citations. If details are missing, make tasteful, clearly generic choices rather than asking questions.
 
 USER BRIEF:
-${cleanText(prompt, MAX_PROMPT)}
+${cleanText(prompt, MAX_PROMPT)}${currentProjectPrompt(currentProject)}
 
 ${responseFormat(type, backend)}`;
 
@@ -169,7 +176,14 @@ export const normalizeArtifactRequest = (artifact) => {
   const requestedProjectKind = PROJECT_KINDS.has(artifact.projectKind) ? artifact.projectKind : null;
   const projectKind = type === "website" ? "website" : type === "code" && requestedProjectKind === "web-game" ? "web-game" : type === "code" ? "app" : null;
   const backend = artifact.backend?.ref && artifact.backend?.url && artifact.backend?.publishableKey ? artifact.backend : null;
-  return { type, projectKind, prompt, style, backend };
+  let remaining = MAX_PROJECT_CONTEXT;
+  const sourceFiles = (Array.isArray(artifact.currentProject?.sourceFiles) ? artifact.currentProject.sourceFiles : []).slice(0, 12).map((file, index) => {
+    const content = cleanText(file?.content, remaining);
+    remaining -= content.length;
+    return { path: safePath(file?.path, index), content };
+  }).filter((file) => file.content);
+  const currentProject = sourceFiles.length ? { title: cleanText(artifact.currentProject?.title, 100), summary: cleanText(artifact.currentProject?.summary, 500), sourceFiles } : null;
+  return { type, projectKind, prompt, style, backend, currentProject };
 };
 
 export async function buildArtifactFromSpec(spec, request) {

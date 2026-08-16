@@ -22,10 +22,10 @@ Use `test_mode` with sandbox keys/products. Change to `live_mode` only after rep
 ### Vercel production deployment
 
 1. Import the repository into Vercel with Framework Preset **Vite**. `vercel.json` already sets the build command, `dist` output, serverless API duration, SPA rewrites, immutable asset caching, and no-store API caching.
-2. Add every variable from `.env.example` to **Project Settings → Environment Variables** for Production (and Preview where needed). Secret variables must never use a `VITE_` prefix.
+2. Add every variable from `.env.example` to **Project Settings → Environment Variables**. Secret variables must never use a `VITE_` prefix. Use a separate Vercel test project with `vercel.env.test.example` for `tuyujh.vercel.app`, and a final project with `vercel.env.production.example` for `mythmind.co`; aliases on one project cannot have different test/live variables.
 3. Run `npm run check:production` locally with a complete `.env.local` before deploying. This checks variable presence, Dodo mode, and product ID shape without printing secrets.
 4. In Dodo, set the production webhook to `https://mythmind.co/api/billing/webhook`. Ensure the API key, webhook signing key, environment mode, and product IDs all belong to the same Dodo environment.
-5. In Supabase Auth URL Configuration, set the Site URL to `https://mythmind.co` and allow the production/preview callback URLs you use.
+5. In Supabase Auth URL Configuration, set the Site URL to `https://mythmind.co` and allow the production/preview callback URLs you use. In the Supabase organization OAuth App, register both exact Management API callbacks: `https://tuyujh.vercel.app/api/supabase/callback` and `https://mythmind.co/api/supabase/callback`.
 6. Deploy, then test sign-up, Free credit provisioning, each hosted checkout, webhook activation, billing portal, cancellation, and renewal using a real production account.
 
 The publishable key is not needed for the current hosted-checkout integration. Checkout and the customer portal are created by the authenticated server endpoint so the secret API key never reaches the browser.
@@ -34,13 +34,13 @@ The publishable key is not needed for the current hosted-checkout integration. C
 
 # MythMind
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu&env=SUPABASE_SERVICE_ROLE_KEY,SUPABASE_OAUTH_CLIENT_ID,SUPABASE_OAUTH_CLIENT_SECRET,SUPABASE_OAUTH_REDIRECT_URI,SUPABASE_OAUTH_ENCRYPTION_KEY,DODO_PAYMENTS_API_KEY,DODO_PAYMENTS_WEBHOOK_KEY,DEEPSEEK_API_KEY,COMPOSIO_API_KEY&envDescription=Server-only%20secrets%20required%20for%20MythMind.%20Never%20prefix%20them%20with%20VITE_.&envLink=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu%2Fblob%2Fmain%2F.env.example)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu&env=SUPABASE_SERVICE_ROLE_KEY,SUPABASE_OAUTH_CLIENT_ID,SUPABASE_OAUTH_CLIENT_SECRET,SUPABASE_OAUTH_REDIRECT_URI,SUPABASE_OAUTH_ENCRYPTION_KEY,DODO_PAYMENTS_API_KEY,DODO_PAYMENTS_WEBHOOK_KEY,GOROUTER_API_KEY,COMPOSIO_API_KEY&envDescription=Server-only%20secrets%20required%20for%20MythMind.%20Never%20prefix%20them%20with%20VITE_.&envLink=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu%2Fblob%2Fmain%2F.env.example)
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for secure one-click Vercel setup, required secrets, OAuth callbacks, and production verification.
 
-## DeepSeek chat, web research, and integrations
+## GoRouter chat, web research, and integrations
 
-Dashboard chat and Studio generation run through the authenticated `/api/agent/chat` server gateway. The gateway calls the official DeepSeek OpenAI-compatible Chat Completions endpoint with `deepseek-chat`, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Freshness-sensitive, date-specific, explicit web-search, and URL-based prompts trigger Firecrawl search or scrape requests with fresh retrieval enabled. Source text is treated as untrusted context, results include citations and retrieval times, and cross-check status requires at least two distinct base source domains.
+Dashboard chat, chat follow-ups, Studio generation, and Studio project follow-ups run through the authenticated `/api/agent/chat` server gateway. The gateway calls GoRouter's Anthropic Messages endpoint with `claude-opus-5`, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Studio follow-ups include a bounded snapshot of the current project source so revisions preserve existing work. Freshness-sensitive requests continue to use Firecrawl evidence.
 
 The `/integrations` workspace route exposes the live Composio toolkit catalog, per-user OAuth connections, connection status, read-only connection tests, and disconnect controls. Provider keys are never bundled into browser assets.
 
@@ -53,12 +53,12 @@ Users connect their own Supabase account through MythMind's native Supabase OAut
 ### Local development
 
 1. Copy `.env.example` to `.env.local`.
-2. Set the server-only `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`, `DEEPSEEK_MODEL=deepseek-chat`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, Supabase service-role key, and the `SUPABASE_OAUTH_*` values documented in `.env.example`.
+2. Set the server-only `GOROUTER_API_KEY`, `GOROUTER_BASE_URL=https://gorouter.app/v1`, `GOROUTER_MODEL=claude-opus-5`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, Supabase service-role key, and the `SUPABASE_OAUTH_*` values documented in `.env.example`.
 3. Run `npm install`.
 4. Run `npm run dev` to start the protected agent/integration APIs and Vite together on `http://127.0.0.1:4173`.
 5. Sign in, open **More → Integrations**, connect an app, and use it from chat. To build with a backend, open Studio, choose the database button, connect Supabase through OAuth, then select or create a project.
 
-For Vercel or Netlify, configure `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_OAUTH_CLIENT_ID`, `SUPABASE_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_REDIRECT_URI`, and `SUPABASE_OAUTH_ENCRYPTION_KEY` in the provider's encrypted environment settings. Register the exact redirect URI, normally `https://mythmind.co/api/supabase/callback`, in the Supabase OAuth App. Never use a `VITE_` prefix for secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
+For Vercel or Netlify, configure `GOROUTER_API_KEY`, `GOROUTER_BASE_URL`, `GOROUTER_MODEL`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys and product IDs, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_OAUTH_CLIENT_ID`, `SUPABASE_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_REDIRECT_URI`, and `SUPABASE_OAUTH_ENCRYPTION_KEY` in the provider's encrypted environment settings. Use the test callback for `tuyujh.vercel.app` and the production callback for `mythmind.co`; both environments share the OAuth client and encryption key. Never use a `VITE_` prefix for secrets.
 
 Production-oriented, route-split frontend for the MythMind global agentic AI product.
 

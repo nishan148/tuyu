@@ -8,6 +8,8 @@
     "dev:watch": "node --watch server/index.js",
     "build": "vite build",
     "check:production": "node scripts/check-production-env.js",
+    "check:vercel:test": "node scripts/check-production-env.js .env.vercel.test --complete",
+    "check:vercel:production": "node scripts/check-production-env.js .env.vercel.production --complete",
     "preview": "vite preview --host 127.0.0.1",
     "check": "eslint . && vite build"
   },
