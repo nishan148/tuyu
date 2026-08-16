@@ -44,9 +44,14 @@ export async function agentApiHandler(req, res) {
       return send(res, 200, await getAgentControl(accessToken));
     }
     enforceRateLimit(user.id);
-    const { prompt, history } = req.body || {};
+    const { prompt, history, artifact, studioBackend } = req.body || {};
     const { data: allowIntegrations } = await client.rpc("workspace_has_permission", { target_workspace: workspaceId, permission_name: "integrations" });
-    return send(res, 200, await runAgent({ userId: user.id, accessToken, prompt, history, allowIntegrations: Boolean(allowIntegrations) }));
+    const requestedBackend = Boolean(artifact && studioBackend?.provider === "supabase" && studioBackend?.projectRef);
+    if (requestedBackend && !allowIntegrations) return send(res, 403, { error: "You do not have permission to use an external backend in this workspace." });
+    const backend = requestedBackend
+      ? await import("./supabase-management-service.js").then(({ resolveSupabaseProject }) => resolveSupabaseProject(user.id, workspaceId, studioBackend.projectRef))
+      : null;
+    return send(res, 200, await runAgent({ userId: user.id, accessToken, prompt, history, artifact: artifact ? { ...artifact, backend } : artifact, allowIntegrations: Boolean(allowIntegrations) }));
   } catch (error) {
     console.error("Agent API error", error);
     return send(res, error.statusCode || 500, { error: error.message || "The agent request failed." });

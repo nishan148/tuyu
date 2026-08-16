@@ -15,12 +15,15 @@ export async function handler(event) {
   const request = {
     method: event.httpMethod,
     url: event.rawUrl,
-    path: `/${event.path.split("/").slice(3).join("/")}`,
+    path: new URL(event.rawUrl).pathname,
     headers: event.headers,
     query: event.queryStringParameters || {},
     body: event.body ? JSON.parse(event.body) : {},
     protocol: event.headers["x-forwarded-proto"] || "https",
-    get(name) { return event.headers[name.toLowerCase()]; }
+    get(name) {
+      const key = Object.keys(event.headers || {}).find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+      return key ? event.headers[key] : undefined;
+    }
   };
   return apiHandler(request, response);
 }

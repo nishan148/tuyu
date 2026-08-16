@@ -8,12 +8,14 @@ export const agentService = Object.freeze({
   async setState(agentId, state) {
     return request("/control", { method: "PATCH", body: JSON.stringify({ agentId, state, workspaceId: teamService.activeWorkspaceId() }) });
   },
-  async chat({ prompt, history }) {
+  async chat({ prompt, history, artifact = null, studioBackend = null }) {
     return request("/chat", {
       method: "POST",
       body: JSON.stringify({
         prompt: String(prompt).slice(0, 8000),
         workspaceId: teamService.activeWorkspaceId(),
+        artifact,
+        studioBackend,
         history: (history || []).slice(-10).map((message) => ({ role: message.role, content: String(message.content || "").slice(0, 4000) }))
       })
     });

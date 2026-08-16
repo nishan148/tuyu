@@ -1,0 +1,94 @@
+.chat {
+  position: relative;
+}
+
+.chat__stream {
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(var(--ink) / 22%) transparent;
+  scrollbar-width: thin;
+}
+
+.chat__stream::-webkit-scrollbar {
+  width: 10px;
+}
+
+.chat__stream::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat__stream::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgb(var(--ink) / 20%);
+  background-clip: padding-box;
+}
+
+.chat__stream:hover::-webkit-scrollbar-thumb {
+  background: rgb(var(--ink) / 34%);
+  background-clip: padding-box;
+}
+
+.chat__latest {
+  position: absolute;
+  right: 50%;
+  bottom: 145px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid rgb(var(--ink) / 14%);
+  border-radius: 999px;
+  background: rgb(253 250 243 / 94%);
+  box-shadow: 0 8px 24px rgb(var(--ink) / 12%);
+  color: rgb(var(--ink) / 72%);
+  cursor: pointer;
+  font-size: .58rem;
+  font-weight: 700;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(50%, 10px) scale(.96);
+  transition: opacity .22s, transform .28s cubic-bezier(.2, .8, .2, 1), background .2s;
+  backdrop-filter: blur(12px);
+}
+
+.chat__latest.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(50%, 0) scale(1);
+}
+
+.chat__latest:hover {
+  background: #fff;
+  color: rgb(var(--ink));
+}
+
+.chat__latest span {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--ink));
+  color: white;
+  font-size: .7rem;
+  animation: latest-bob 1.8s ease-in-out infinite;
+}
+
+@keyframes latest-bob {
+  50% { transform: translateY(2px); }
+}
+
+@media (max-width: 520px) {
+  .chat__latest { bottom: 125px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat__stream { scroll-behavior: auto; }
+  .chat__latest,
+  .chat__latest span {
+    animation: none;
+    transition: none;
+  }
+}

@@ -11,7 +11,8 @@
     { "source": "/api/billing/portal", "destination": "/api/billing?billing_path=/portal" },
     { "source": "/api/billing/plans", "destination": "/api/billing?billing_path=/plans" },
     { "source": "/api/billing/webhook", "destination": "/api/billing?billing_path=/webhook" },
-    { "source": "/api/composio/(.*)", "destination": "/api/composio" },
+    { "source": "/api/composio/(.*)", "destination": "/api/composio?composio_path=/$1" },
+    { "source": "/api/supabase/(.*)", "destination": "/api/supabase?supabase_path=/$1" },
     { "source": "/api/agent/(.*)", "destination": "/api/agent" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],

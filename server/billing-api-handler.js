@@ -1,5 +1,5 @@
 import { accessTokenFromRequest, authenticateRequest, userClientFromToken } from "./auth-service.js";
-import { applySubscriptionWebhook, billingCatalog, createCheckout, createPortal, unwrapWebhook } from "./billing-service.js";
+import { applySubscriptionWebhook, billingCatalog, createCheckout, createPortal, reconcileWorkspaceSubscription, unwrapWebhook } from "./billing-service.js";
 
 const send = (res, status, payload) => res.status(status).json(payload);
 const requestPath = (req) => req.path || new URL(req.url, "http://localhost").pathname.replace(/^\/api\/billing/, "") || "/";
@@ -11,11 +11,25 @@ const billingContext = async (req, user) => {
   const client = userClientFromToken(accessTokenFromRequest(req));
   const [{ data: allowed, error: permissionError }, { data: subscription, error: subscriptionError }] = await Promise.all([
     client.rpc("workspace_has_permission", { target_workspace: workspaceId, permission_name: "billing" }),
-    client.from("workspace_subscriptions").select("dodo_customer_id").eq("workspace_id", workspaceId).maybeSingle()
+    client.from("workspace_subscriptions").select("workspace_id,dodo_subscription_id,dodo_customer_id,dodo_product_id,plan_id,status,current_period_start,current_period_end").eq("workspace_id", workspaceId).maybeSingle()
   ]);
   if (permissionError || !allowed) throw Object.assign(new Error("You do not have permission to manage workspace billing."), { statusCode: 403 });
   if (subscriptionError) throw subscriptionError;
-  return { user, workspaceId, customerId: subscription?.dodo_customer_id || null };
+  return { user, client, workspaceId, customerId: subscription?.dodo_customer_id || null, subscription };
+};
+
+const billingSnapshot = async (context) => {
+  let verificationError = null;
+  if (context.subscription?.dodo_subscription_id) {
+    try { await reconcileWorkspaceSubscription(context.subscription); }
+    catch (error) {
+      console.error("Dodo subscription reconciliation failed", error);
+      verificationError = "Dodo could not be reached. Paid credits remain locked at renewal until payment is verified.";
+    }
+  }
+  const { data, error } = await context.client.rpc("workspace_billing_snapshot", { target_workspace: context.workspaceId });
+  if (error) throw error;
+  return { ...data, verification_error: verificationError };
 };
 
 export async function billingApiHandler(req, res) {
@@ -34,6 +48,7 @@ export async function billingApiHandler(req, res) {
     if (!user) return send(res, 401, { error: "Sign in is required to manage billing." });
     if (req.method === "GET" && path === "/plans") return send(res, 200, { plans: billingCatalog() });
     const context = await billingContext(req, user);
+    if (req.method === "GET" && path === "/status") return send(res, 200, await billingSnapshot(context));
     if (req.method === "POST" && path === "/checkout") return send(res, 200, await createCheckout({ req, ...context, planId: req.body?.planId }));
     if (req.method === "POST" && path === "/portal") return send(res, 200, await createPortal({ req, ...context }));
     res.setHeader?.("Allow", allowedMethods);

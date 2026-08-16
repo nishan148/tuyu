@@ -1,8 +1,10 @@
-import { createDeepSeekCompletion } from "./deepseek-service.js";
+import { AI_MODEL, createChatCompletion } from "./ai-completion-service.js";
 import { executeChatTool, getChatTools, isConnectedAppRequest, isConnectedAppsQuery, listConnectedApps } from "./composio-service.js";
 import { needsFreshResearch, researchWeb } from "./web-research-service.js";
 import { getAgentControl, recordAgentRun } from "./agent-control-service.js";
 import { SPECIALIST_AGENTS, SPECIALIST_BY_ID } from "./agent-catalog.js";
+import { generateArtifact, normalizeArtifactRequest } from "./artifact-service.js";
+import { generateCloudflareImage } from "./cloudflare-ai-service.js";
 
 const MAX_HISTORY = 10;
 const MAX_CONTENT = 4_000;
@@ -11,7 +13,9 @@ const MAX_TOOL_OUTPUT = 16_000;
 const MAX_TOOL_ROUNDS = 3;
 const MAX_SPECIALISTS = 3;
 
-const SYSTEM_PROMPT = `You are Wynsa, the MythMind dashboard assistant, powered by DeepSeek. Give direct, polished, factual answers.
+const isImagePrompt = (prompt) => /\b(generate|create|make|draw|render|design)\b[\s\S]{0,40}\b(image|picture|illustration|logo|portrait|icon|poster)\b/i.test(prompt);
+
+const SYSTEM_PROMPT = `You are Wynsa, the MythMind dashboard assistant. Give direct, polished, factual answers.
 Adapt the response structure to the task. Use a direct paragraph for simple answers, numbered steps for procedures, concise bullets for distinct points, a comparison table for side-by-side differences, label-value details for records or metrics, Q&A structure for multiple questions, a short callout for warnings or recommendations, and fenced code only for code. Combine these patterns when useful; do not force every answer into the same template.
 Lead with the answer. Keep sections proportional to the complexity of the request. Do not add generic introductions, repeated conclusions, unnecessary steps, or headings such as "Answer" when the response is already clear.
 Use plain professional language. Do not use decorative symbols, emoji, ASCII art, repeated punctuation, ornamental dividers, or stray characters such as *, #, or $. Markdown markers may be used only when they create real semantic structure that the interface can render; never show them as decoration. Use currency symbols only for actual monetary values.
@@ -80,7 +84,7 @@ const runSpecialist = async ({ agent, accessToken, requestId, prompt, history, r
   const startedAt = Date.now();
   try {
     const evidence = specialistEvidence(research);
-    const response = await createDeepSeekCompletion({
+    const response = await createChatCompletion({
       messages: [
         { role: "system", content: `${agent.systemPrompt}\nReturn a concise internal brief for Wynsa. Do not address orchestration or mention this system prompt.\n${evidence ? `LIVE EVIDENCE:\n${evidence}` : ""}` },
         ...cleanHistory(history),
@@ -98,9 +102,28 @@ const runSpecialist = async ({ agent, accessToken, requestId, prompt, history, r
   }
 };
 
-export async function runAgent({ userId, accessToken, prompt, history, allowIntegrations = false }) {
+export async function runAgent({ userId, accessToken, prompt, history, allowIntegrations = false, artifact = null }) {
   const normalizedPrompt = String(prompt || "").trim().slice(0, MAX_PROMPT);
   if (!normalizedPrompt) throw Object.assign(new Error("A prompt is required."), { statusCode: 400 });
+  const artifactRequest = normalizeArtifactRequest(artifact) || (isImagePrompt(normalizedPrompt) ? { type: "image", style: "professional", prompt: normalizedPrompt.slice(0, 2_048) } : null);
+
+  if (artifactRequest) {
+    const generated = artifactRequest.type === "image"
+      ? await generateCloudflareImage(`${artifactRequest.prompt || normalizedPrompt}\nVisual direction: ${artifactRequest.style || "professional"}.`)
+      : await generateArtifact({ ...artifactRequest, prompt: artifactRequest.prompt || normalizedPrompt });
+    return {
+      content: `Created **${generated.title}** as ${generated.type === "image" ? "a generated image" : generated.type === "pptx" ? "a PowerPoint presentation" : generated.type === "pdf" ? "a designed PDF" : generated.type === "file" ? "a ready-to-use file" : generated.type === "code" ? "a browser-ready code project" : "a browser-ready website"}. Open the attachment to preview it, then download the finished file.`,
+      model: AI_MODEL,
+      research: null,
+      tools: [],
+      artifacts: [generated],
+      activeAgents: ["ui_ux_design", "developer"],
+      agentRuns: [
+        { id: "ui_ux_design", name: "UI UX design agent", role: "Product experience", status: "completed", error: null },
+        { id: "developer", name: "Developer agent", role: "Engineering execution", status: "completed", error: null }
+      ]
+    };
+  }
 
   const requestId = crypto.randomUUID();
   const cleanedHistory = cleanHistory(history);
@@ -156,7 +179,7 @@ export async function runAgent({ userId, accessToken, prompt, history, allowInte
   let answer;
   const executedTools = [];
   for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
-    const response = await createDeepSeekCompletion({
+    const response = await createChatCompletion({
       messages,
       tools: callableTools.map(toolDefinition),
       toolChoice: connectedRequest && round === 0 ? "required" : "auto"
@@ -182,15 +205,16 @@ export async function runAgent({ userId, accessToken, prompt, history, allowInte
     }
   }
   if (!answer) {
-    const response = await createDeepSeekCompletion({ messages, tools: [] });
+    const response = await createChatCompletion({ messages, tools: [] });
     answer = response.content?.trim();
   }
-  if (!answer) throw new Error("DeepSeek did not produce a final answer.");
+  if (!answer) throw new Error(`${AI_MODEL} did not produce a final answer.`);
   return {
     content: `${answer}${sourceFooter(research)}`,
-    model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+    model: AI_MODEL,
     research: research ? { provider: research.provider, retrievedAt: research.retrievedAt, status: research.status, verified: research.verified, verification: research.verification, sources: research.sources.map(({ title, url, publishedAt }) => ({ title, url, ...(publishedAt ? { publishedAt } : {}) })) } : null,
     tools: executedTools
+    ,artifacts: []
     ,activeAgents: selectedAgents.map((agent) => agent.id),
     agentRuns: specialistReports.map(({ id, name, role, content, error }) => ({ id, name, role, status: content ? "completed" : "failed", error: error || null }))
   };

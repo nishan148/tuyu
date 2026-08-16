@@ -10,8 +10,10 @@ export const deploymentReadiness = () => {
     supabase: configured("SUPABASE_SERVICE_ROLE_KEY"),
     billing: configured("DODO_PAYMENTS_API_KEY") && configured("DODO_PAYMENTS_WEBHOOK_KEY") && ["test_mode", "live_mode"].includes(billingMode),
     ai: configured("DEEPSEEK_API_KEY"),
+    imageGeneration: configured("CLOUDFLARE_ACCOUNT_ID") && configured("CLOUDFLARE_API_TOKEN"),
     research: configured("FIRECRAWL_API_KEY"),
-    integrations: configured("COMPOSIO_API_KEY")
+    integrations: configured("COMPOSIO_API_KEY"),
+    studioSupabase: configured("SUPABASE_OAUTH_CLIENT_ID") && configured("SUPABASE_OAUTH_CLIENT_SECRET") && configured("SUPABASE_OAUTH_ENCRYPTION_KEY")
   };
   return { ready: checks.supabase && checks.billing && checks.ai, checks, billingMode };
 };

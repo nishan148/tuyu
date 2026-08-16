@@ -34,25 +34,31 @@ The publishable key is not needed for the current hosted-checkout integration. C
 
 # MythMind
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu&env=SUPABASE_SERVICE_ROLE_KEY,DODO_PAYMENTS_API_KEY,DODO_PAYMENTS_WEBHOOK_KEY,DEEPSEEK_API_KEY&envDescription=Four%20server-only%20secrets%20required%20for%20MythMind.%20Never%20prefix%20them%20with%20VITE_.&envLink=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu%2Fblob%2Fmain%2F.env.example)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu&env=SUPABASE_SERVICE_ROLE_KEY,SUPABASE_OAUTH_CLIENT_ID,SUPABASE_OAUTH_CLIENT_SECRET,SUPABASE_OAUTH_REDIRECT_URI,SUPABASE_OAUTH_ENCRYPTION_KEY,DODO_PAYMENTS_API_KEY,DODO_PAYMENTS_WEBHOOK_KEY,DEEPSEEK_API_KEY,COMPOSIO_API_KEY&envDescription=Server-only%20secrets%20required%20for%20MythMind.%20Never%20prefix%20them%20with%20VITE_.&envLink=https%3A%2F%2Fgithub.com%2Fnishan148%2Ftuyu%2Fblob%2Fmain%2F.env.example)
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for secure one-click Vercel setup, required secrets, OAuth callbacks, and production verification.
 
 ## DeepSeek chat, web research, and integrations
 
-Dashboard chat runs through the authenticated `/api/agent/chat` server gateway. The gateway calls DeepSeek's `deepseek-chat` model, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Freshness-sensitive, date-specific, explicit web-search, and URL-based prompts trigger Firecrawl search or scrape requests with fresh retrieval enabled. Source text is treated as untrusted context, results include citations and retrieval times, and cross-check status requires at least two distinct base source domains.
+Dashboard chat and Studio generation run through the authenticated `/api/agent/chat` server gateway. The gateway calls the official DeepSeek OpenAI-compatible Chat Completions endpoint with `deepseek-chat`, rate-limits each authenticated user, offers tools only from the signed-in user's active Composio connections, executes selected tools with that user's Supabase UUID, and returns the final response to the dashboard. Freshness-sensitive, date-specific, explicit web-search, and URL-based prompts trigger Firecrawl search or scrape requests with fresh retrieval enabled. Source text is treated as untrusted context, results include citations and retrieval times, and cross-check status requires at least two distinct base source domains.
 
 The `/integrations` workspace route exposes the live Composio toolkit catalog, per-user OAuth connections, connection status, read-only connection tests, and disconnect controls. Provider keys are never bundled into browser assets.
+
+### Studio full-stack Supabase builds
+
+Studio website, app, and web-game requests produce downloadable Vite projects rather than standalone HTML files. Each project includes authored `src/` files, a Supabase client, an environment template, setup documentation, and an optional RLS-first migration under `supabase/migrations/`.
+
+Users connect their own Supabase account through MythMind's native Supabase OAuth app from Studio, see the connected account, and select one of the projects returned by the Supabase Management API. When the connected account has no projects, Studio can list that account's organizations and create a project without retaining its database password. Users can then explicitly review and apply a generated migration. MythMind stores the selected non-secret project reference on the Studio project and stores OAuth tokens separately as AES-256-GCM ciphertext in server-only tables. On every generation or migration request, the server revalidates the project against the signed-in user's workspace-scoped Supabase connection. OAuth tokens and privileged keys are never sent to the browser; only the selected project's public URL and publishable key are placed in the generated project's `.env.example`.
 
 ### Local development
 
 1. Copy `.env.example` to `.env.local`.
-2. Set the server-only `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, and Supabase service-role key.
+2. Set the server-only `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`, `DEEPSEEK_MODEL=deepseek-chat`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, Supabase service-role key, and the `SUPABASE_OAUTH_*` values documented in `.env.example`.
 3. Run `npm install`.
 4. Run `npm run dev` to start the protected agent/integration APIs and Vite together on `http://127.0.0.1:4173`.
-5. Sign in, open **More → Integrations**, connect an app, and use it from chat.
+5. Sign in, open **More → Integrations**, connect an app, and use it from chat. To build with a backend, open Studio, choose the database button, connect Supabase through OAuth, then select or create a project.
 
-For Vercel or Netlify, configure `COMPOSIO_API_KEY`, `DEEPSEEK_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, and `SUPABASE_SERVICE_ROLE_KEY` in the provider's encrypted environment settings. Never use a `VITE_` prefix for secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
+For Vercel or Netlify, configure `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`, `DEEPSEEK_MODEL`, `COMPOSIO_API_KEY`, `FIRECRAWL_API_KEY`, billing keys, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_OAUTH_CLIENT_ID`, `SUPABASE_OAUTH_CLIENT_SECRET`, `SUPABASE_OAUTH_REDIRECT_URI`, and `SUPABASE_OAUTH_ENCRYPTION_KEY` in the provider's encrypted environment settings. Register the exact redirect URI, normally `https://mythmind.co/api/supabase/callback`, in the Supabase OAuth App. Never use a `VITE_` prefix for secrets. If Firecrawl is unavailable, chat explicitly reports live research as unavailable rather than claiming current verification.
 
 Production-oriented, route-split frontend for the MythMind global agentic AI product.
 

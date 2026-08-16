@@ -1,13 +1,16 @@
 import { teamService } from "./services/team-service.js";
+import { authService } from "./services/auth-service.js";
 
 const routes = Object.freeze({
   "/": { loader: () => import("./pages/landing/landing-page.js") },
-  "/dashboard": { loader: () => import("./pages/dashboard/dashboard-page.js"), permissions: ["chat"], label: "chat" },
-  "/conversations": { loader: () => import("./pages/conversations/conversations-page.js"), permissions: ["chat"], label: "conversations" },
-  "/agents": { loader: () => import("./pages/agents/agents-page.js"), permissions: ["agents"], label: "agents" },
-  "/teams": { loader: () => import("./pages/teams/teams-page.js") },
-  "/integrations": { loader: () => import("./pages/integrations/integrations-page.js"), permissions: ["integrations"], label: "integrations" },
-  "/settings": { loader: () => import("./pages/settings/settings-page.js"), permissions: ["settings", "billing", "view_usage"], label: "settings" }
+  "/dashboard": { loader: () => import("./pages/dashboard/dashboard-page.js"), protected: true, permissions: ["chat"], label: "chat" },
+  "/studio": { loader: () => import("./pages/studio/studio-page.js"), protected: true, permissions: ["chat"], label: "studio" },
+  "/studio/projects": { loader: () => import("./pages/studio/studio-projects-page.js"), protected: true, permissions: ["chat"], label: "studio" },
+  "/conversations": { loader: () => import("./pages/conversations/conversations-page.js"), protected: true, permissions: ["chat"], label: "conversations" },
+  "/agents": { loader: () => import("./pages/agents/agents-page.js"), protected: true, permissions: ["agents"], label: "agents" },
+  "/teams": { loader: () => import("./pages/teams/teams-page.js"), protected: true },
+  "/integrations": { loader: () => import("./pages/integrations/integrations-page.js"), protected: true, permissions: ["integrations"], label: "integrations" },
+  "/settings": { loader: () => import("./pages/settings/settings-page.js"), protected: true, permissions: ["settings", "billing", "view_usage"], label: "settings" }
 });
 
 const normalize = (pathname) => pathname.replace(/\/+$/, "") || "/";
@@ -18,12 +21,22 @@ export class Router {
   constructor(app) { this.#app = app; }
 
   async navigate(path, { replace = false } = {}) {
-    const pathname = normalize(path);
-    if (normalize(location.pathname) !== pathname) history[replace ? "replaceState" : "pushState"]({}, "", pathname);
+    const destination = new URL(path, location.origin);
+    const pathname = normalize(destination.pathname);
+    const href = `${pathname}${destination.search}${destination.hash}`;
+    if (`${normalize(location.pathname)}${location.search}${location.hash}` !== href) history[replace ? "replaceState" : "pushState"]({}, "", href);
     await this.render(routes[pathname] ?? routes["/"], pathname);
   }
 
   async render(route = routes[normalize(location.pathname)] ?? routes["/"], pathname = normalize(location.pathname)) {
+    if (route.protected) {
+      const session = await authService.session().catch(() => null);
+      if (!session?.user) {
+        const requestedPath = `${pathname}${location.search}${location.hash}`;
+        history.replaceState({}, "", `/?auth=signin&next=${encodeURIComponent(requestedPath)}`);
+        return this.render(routes["/"], "/");
+      }
+    }
     this.#cleanup?.();
     this.#cleanup = null;
     this.#app.replaceChildren();
@@ -58,7 +71,9 @@ export class Router {
     document.body.dataset.route = pathname;
     clearTimeout(loaderSafety);
     requestAnimationFrame(() => routeLoader?.classList.add("hidden"));
-    scrollTo({ top: 0, behavior: "instant" });
+    const hashTarget = location.hash ? document.querySelector(location.hash) : null;
+    if (hashTarget) hashTarget.scrollIntoView({ behavior: "instant", block: "start" });
+    else scrollTo({ top: 0, behavior: "instant" });
   }
 
   #accessDenied(label = "this area", workspaceName = "your workspace") {
@@ -75,7 +90,8 @@ export class Router {
       const link = event.target.closest("a[data-route]");
       if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey) return;
       event.preventDefault();
-      this.navigate(new URL(link.href).pathname);
+      const url = new URL(link.href);
+      this.navigate(`${url.pathname}${url.search}${url.hash}`);
     });
     return this.render();
   }

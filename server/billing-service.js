@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import DodoPayments from "dodopayments";
-import { BILLING_PLANS, PAID_PLANS, planFromProduct, publicPlan } from "./billing-plans.js";
+import { BILLING_PLANS, planFromProduct, publicPlan } from "./billing-plans.js";
 import { SUPABASE_URL } from "./runtime-config.js";
 
 const url = SUPABASE_URL;
@@ -40,9 +40,9 @@ const safeOrigin = (req) => {
 
 const customerId = (subscription) => subscription.customer?.customer_id || subscription.customer?.id || subscription.customer_id || null;
 const workspaceId = (subscription) => subscription.metadata?.workspace_id || null;
-const activeStatuses = new Set(["active", "trialing", "paused"]);
+const paidStatus = "active";
 
-export const billingCatalog = () => PAID_PLANS.map(publicPlan);
+export const billingCatalog = () => Object.values(BILLING_PLANS).map(publicPlan);
 
 export async function createCheckout({ req, user, workspaceId: requestedWorkspaceId, planId }) {
   requireProductionBillingConfig();
@@ -89,7 +89,6 @@ export async function applySubscriptionWebhook(event, eventId) {
   const targetWorkspace = workspaceId(subscription);
   if (!plan || !targetWorkspace || !subscription.subscription_id) throw new Error("Webhook subscription is missing recognized MythMind metadata.");
   const status = String(subscription.status || event.type.split(".")[1]).toLowerCase();
-  const effectivePlan = activeStatuses.has(status) ? plan : BILLING_PLANS.free;
   const { data, error } = await requireAdmin().rpc("apply_dodo_subscription_event", {
     webhook_event_id: eventId,
     webhook_event_type: event.type,
@@ -98,12 +97,34 @@ export async function applySubscriptionWebhook(event, eventId) {
     dodo_customer_id: customerId(subscription),
     dodo_product_id: subscription.product_id,
     subscription_status: status,
-    plan_identifier: effectivePlan.id,
+    plan_identifier: plan.id,
     current_period_start: subscription.previous_billing_date || null,
     current_period_end: subscription.next_billing_date || null,
     cancel_at_period_end: Boolean(subscription.cancel_at_next_billing_date),
     event_payload: event
   });
   if (error) throw error;
-  return { applied: Boolean(data), workspaceId: targetWorkspace, planId: effectivePlan.id };
+  return { applied: Boolean(data), workspaceId: targetWorkspace, planId: status === paidStatus ? plan.id : null, status };
+}
+
+const reconciliationEventId = (subscription) => [
+  "reconcile",
+  subscription.subscription_id,
+  subscription.status,
+  subscription.product_id,
+  subscription.previous_billing_date,
+  subscription.next_billing_date
+].join(":");
+
+export async function reconcileWorkspaceSubscription(subscriptionRecord) {
+  if (!subscriptionRecord?.dodo_subscription_id) return { checked: false, reason: "no_subscription" };
+  requireProductionBillingConfig();
+  const subscription = await dodo().subscriptions.retrieve(subscriptionRecord.dodo_subscription_id);
+  const plan = planFromProduct(subscription.product_id);
+  const targetWorkspace = workspaceId(subscription);
+  if (!plan || targetWorkspace !== subscriptionRecord.workspace_id || subscription.subscription_id !== subscriptionRecord.dodo_subscription_id) {
+    throw Object.assign(new Error("Dodo subscription ownership or product verification failed."), { statusCode: 409 });
+  }
+  const result = await applySubscriptionWebhook({ type: "subscription.reconciled", data: subscription }, reconciliationEventId(subscription));
+  return { checked: true, status: subscription.status, planId: result.planId, applied: result.applied };
 }

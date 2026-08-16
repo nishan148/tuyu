@@ -9,7 +9,9 @@ const normalize = (data, authenticated = true) => ({
   remaining: Number(data?.remaining || 0),
   used: Number(data?.used || 0),
   nextGrantAt: data?.next_grant_at || null,
-  creditInterval: data?.credit_interval || "daily"
+  creditInterval: data?.credit_interval || "daily",
+  billingState: data?.billing_state || "active",
+  graceEndsAt: data?.grace_ends_at || null
 });
 
 const sessionUser = async () => (await supabase.auth.getSession()).data.session?.user || null;
@@ -78,7 +80,8 @@ export const creditService = Object.freeze({
         return localSummary(true);
       }
       const insufficient = error.message?.includes("INSUFFICIENT_CREDITS");
-      throw new CreditError(insufficient ? "You do not have enough credits for this run." : "The credit debit was not confirmed. No run was started.", insufficient ? "INSUFFICIENT_CREDITS" : error.code);
+      const paymentRequired = error.message?.includes("SUBSCRIPTION_PAYMENT_REQUIRED");
+      throw new CreditError(paymentRequired ? "Paid credits are locked until Dodo confirms renewal payment. Unused credits do not roll over." : insufficient ? "You do not have enough credits for this run." : "The credit debit was not confirmed. No run was started.", paymentRequired ? "SUBSCRIPTION_PAYMENT_REQUIRED" : insufficient ? "INSUFFICIENT_CREDITS" : error.code);
     }
     return normalize(data);
   },
@@ -93,15 +96,30 @@ export const creditService = Object.freeze({
       try { onChange(await this.getSummary()); } catch (error) { onChange(null, error); }
       finally { refreshing = false; }
     };
-    const workspaceId = teamService.activeWorkspaceId();
-    let channel = supabase.channel(`credits:${workspaceId || user.id}`);
-    if (workspaceId) channel = channel
-      .on("postgres_changes", { event: "*", schema: "public", table: "workspace_credit_wallets", filter: `workspace_id=eq.${workspaceId}` }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "workspace_credit_usage", filter: `workspace_id=eq.${workspaceId}` }, refresh);
-    else channel = channel
-      .on("postgres_changes", { event: "*", schema: "public", table: "credit_wallets", filter: `user_id=eq.${user.id}` }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "credit_usage", filter: `user_id=eq.${user.id}` }, refresh);
-    channel.subscribe();
-    return () => { supabase.removeChannel(channel); };
+    let channel;
+    let switching = false;
+    const connect = () => {
+      const workspaceId = teamService.activeWorkspaceId();
+      channel = supabase.channel(`credits:${workspaceId || user.id}`);
+      if (workspaceId) channel = channel
+        .on("postgres_changes", { event: "*", schema: "public", table: "workspace_credit_wallets", filter: `workspace_id=eq.${workspaceId}` }, refresh)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "workspace_credit_usage", filter: `workspace_id=eq.${workspaceId}` }, refresh);
+      else channel = channel
+        .on("postgres_changes", { event: "*", schema: "public", table: "credit_wallets", filter: `user_id=eq.${user.id}` }, refresh)
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "credit_usage", filter: `user_id=eq.${user.id}` }, refresh);
+      channel.subscribe();
+    };
+    const reconnect = async () => {
+      if (switching) return;
+      switching = true;
+      try {
+        if (channel) await supabase.removeChannel(channel);
+        connect();
+        await refresh();
+      } finally { switching = false; }
+    };
+    connect();
+    addEventListener("mythmind:workspace", reconnect);
+    return () => { removeEventListener("mythmind:workspace", reconnect); if (channel) supabase.removeChannel(channel); };
   }
 });

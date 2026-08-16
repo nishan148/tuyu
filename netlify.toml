@@ -4,8 +4,23 @@
   status = 200
 
 [[redirects]]
+  from = "/api/composio"
+  to = "/.netlify/functions/composio"
+  status = 200
+
+[[redirects]]
   from = "/api/composio/*"
   to = "/.netlify/functions/composio/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/api/supabase"
+  to = "/.netlify/functions/supabase"
+  status = 200
+
+[[redirects]]
+  from = "/api/supabase/*"
+  to = "/.netlify/functions/supabase/:splat"
   status = 200
 
 [[redirects]]

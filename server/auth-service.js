@@ -7,7 +7,10 @@ const supabase = publicUrl && publicKey
   ? createClient(publicUrl, publicKey, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
-export const accessTokenFromRequest = (req) => req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1] || null;
+export const accessTokenFromRequest = (req) => {
+  const key = Object.keys(req.headers || {}).find((candidate) => candidate.toLowerCase() === "authorization");
+  return (key ? req.headers[key] : "")?.match(/^Bearer\s+(.+)$/i)?.[1] || null;
+};
 
 export const userClientFromToken = (token) => {
   if (!publicUrl || !publicKey || !token) return null;

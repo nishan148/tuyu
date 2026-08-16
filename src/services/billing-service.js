@@ -14,12 +14,15 @@ const request = async (path, options = {}) => {
 
 export const billingService = Object.freeze({
   async snapshot() {
-    const { data, error } = await supabase.rpc("workspace_billing_snapshot", { target_workspace: teamService.activeWorkspaceId() });
-    if (error) throw error;
-    return data;
+    return request("/status");
   },
   async entitlements() {
     const { data, error } = await supabase.rpc("workspace_entitlement_snapshot", { target_workspace: teamService.activeWorkspaceId() });
+    if (error) throw error;
+    return data;
+  },
+  async studioEntitlement() {
+    const { data, error } = await supabase.rpc("studio_project_entitlement", { target_workspace: teamService.activeWorkspaceId() });
     if (error) throw error;
     return data;
   },
